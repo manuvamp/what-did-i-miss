@@ -11,7 +11,7 @@ import { config } from '../config';
  */
 export class AnthropicProvider implements AIProvider {
   readonly name = 'anthropic';
-  private baseUrl = process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com';
+  private baseUrl = process.env.WDIM_ANTHROPIC_BASE_URL || 'https://api.anthropic.com';
 
   async generateRecap(context: StructuredContext): Promise<RecapResponse> {
     const raw = await this.call(buildRecapPrompt(context), 800);
@@ -67,8 +67,13 @@ export class AnthropicProvider implements AIProvider {
     }
 
     const data = (await res.json()) as any;
-    const text = data?.content?.[0]?.text;
-    if (typeof text !== 'string') {
+    const text = Array.isArray(data?.content)
+      ? data.content
+          .filter((block: any) => block.type === 'text' && typeof block.text === 'string')
+          .map((block: any) => block.text)
+          .join('')
+      : '';
+    if (!text) {
       throw new Error('Anthropic returned no text content');
     }
     return text;

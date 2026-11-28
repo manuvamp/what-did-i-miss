@@ -13,7 +13,7 @@ Demo video: https://youtu.be/l0I2koamVWE
 - **Follow-up questions** on the recap card: *Why is that important?*, *What clues do we know?*, *Who is involved?*, *What happened earlier?* Each answer is limited to what has happened by your current position.
 - **Watch Missed Part** jumps back to the start of the range that was recapped. **Continue Watching** resumes where you were.
 - **Skip detection.** FF and REW on the remote jump 15 seconds. Repeated presses merge into one skip, so one recap covers the whole jump.
-- **Works without an API key.** The default recap engine is deterministic (it writes the recap from the story index). Anthropic and Amazon Bedrock providers can be switched on behind the same interface.
+- **Anthropic direct by default.** Recaps use Claude Haiku 5.5 through the Anthropic Messages API. Amazon Bedrock remains selectable, and `AI_PROVIDER=deterministic` works without an API key by writing the recap from the story index.
 - **Offline fallback.** If the backend is unreachable the app shows a basic summary built from the scene index bundled in the APK. See "Known limitations".
 
 ## How it works
@@ -25,7 +25,7 @@ Fire TV / Android TV app (Kotlin, Media3 ExoPlayer)
               v
 Backend (TypeScript, Express)
    StoryEngine  -> timestamp-bounded retrieval from the story index
-   AI provider  -> deterministic (default) | Anthropic | Bedrock
+   AI provider  -> Anthropic (default) | Bedrock | deterministic
    SpoilerGuard -> checks the generated text, rewrites if it leaks
               |
               v
@@ -56,7 +56,7 @@ The recap card has **Continue Watching**, **Watch Missed Part**, **Last 2 / 5 / 
 
 ## Quick start
 
-Prerequisites: Node.js 20+, JDK 17, the Android SDK (platform 34) with `adb`, and either an Android TV emulator (AVD) or a Fire TV device. `ffmpeg` is needed to prepare the demo video and frames.
+Prerequisites: Node.js 20.12+ (for built-in `.env` loading), JDK 17, the Android SDK (platform 34) with `adb`, and either an Android TV emulator (AVD) or a Fire TV device. `ffmpeg` is needed to prepare the demo video and frames.
 
 ### 1. Backend
 
@@ -68,14 +68,15 @@ npx tsx src/server.ts          # listens on PORT (default 3000)
 
 The one-command demo below uses port 3100. `GET /health` reports the provider and content directory.
 
-Optional AI providers (the default, `AI_PROVIDER=deterministic`, needs nothing):
+Anthropic direct is the default AI provider. Copy `backend/.env.example` to `backend/.env` and set `ANTHROPIC_API_KEY` locally; never commit the key.
 
 | Provider | Environment |
 |----------|-------------|
-| Anthropic | `AI_PROVIDER=anthropic`, `ANTHROPIC_API_KEY`, optional `ANTHROPIC_MODEL` |
+| Anthropic (default) | `ANTHROPIC_API_KEY`, optional `AI_PROVIDER=anthropic` and `ANTHROPIC_MODEL` (default `claude-haiku-5-5`) |
 | Amazon Bedrock | `AI_PROVIDER=bedrock`, `AWS_REGION`, optional `BEDROCK_MODEL_ID`, AWS credentials from the usual environment or profile |
+| Deterministic (offline) | `AI_PROVIDER=deterministic`; no API key needed |
 
-The backend reads real environment variables only; it does not load `.env` files. These providers have not been run against live keys in this repo, so treat them as wired but unverified.
+The backend automatically loads `backend/.env` using Node.js's built-in env loader, regardless of the working directory. Existing process environment variables take precedence. The Anthropic path was verified live with `claude-haiku-5-5` on 2026-11-09. It always calls `https://api.anthropic.com` unless `WDIM_ANTHROPIC_BASE_URL` is set (it deliberately ignores `ANTHROPIC_BASE_URL`, which Claude Code sets to a local proxy). The Bedrock path has not been verified with live credentials.
 
 ### 2. Demo video (not in the repo)
 
@@ -157,7 +158,7 @@ The twist is that the dragon Sintel kills in the cave is Scales, the little drag
 
 - **The offline fallback is simpler.** If the backend cannot be reached, the app shows the summaries of scenes that finished inside the missed window plus the current scene's title (never the summary of the scene still playing, which can run ahead of the playhead). It does not go through SpoilerGuard.
 - Run on an emulator only. No physical Fire TV testing, no Fire OS testing.
-- The Anthropic and Bedrock providers have not been exercised against live keys.
+- Anthropic live operation verified on 2026-11-09 (`claude-haiku-5-5`). Bedrock has not been exercised against live credentials.
 - The index is for one film and one copy of it. Adding another title means building a new story index by hand (see `docs/content-pipeline.md`).
 - `content/last-signal/` is an older fictional index ("The Last Signal", a fictional film) kept because most backend tests use it as a fixture. It is not part of the demo.
 - Frame images are named for a time that is 1.5 s off from what they show (`seq_NNNN.jpg` shows film time `(NNNN-1)*3 + 1.5` s). The index compensates for this; the notes are in `content/sintel/ANALYSIS_NOTES.md`.
